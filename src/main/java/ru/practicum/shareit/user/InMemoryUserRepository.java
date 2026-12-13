@@ -31,7 +31,7 @@ public class InMemoryUserRepository implements UserRepository {
     @Override
     public boolean existsByEmail(String email) {
         for (User user : users.values()) {
-            if(user.getEmail().equals(email)) {
+            if (user.getEmail().equals(email)) {
                 return true;
             }
         }
