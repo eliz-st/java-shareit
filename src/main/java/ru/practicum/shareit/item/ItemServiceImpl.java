@@ -8,7 +8,6 @@ import ru.practicum.shareit.item.model.Item;
 import ru.practicum.shareit.user.User;
 import ru.practicum.shareit.user.UserRepository;
 
-import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -25,7 +24,8 @@ public class ItemServiceImpl implements ItemService {
     @Override
     public ItemDto create(Long userId, ItemDto itemDto) {
         User owner = userRepository.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Пользователь не найден"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Пользователь с id = " + userId + " не найден"));
 
         Item item = ItemMapper.toModel(itemDto);
         item.setOwner(owner);
@@ -36,28 +36,46 @@ public class ItemServiceImpl implements ItemService {
     @Override
     public ItemDto getById(Long itemId) {
         Item item = itemRepository.findById(itemId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Вещь не найдена"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Вещь с id = " + itemId + " не найдена"));
         return ItemMapper.toDto(item);
     }
 
     @Override
     public List<ItemDto> getByOwnerId(Long userId) {
-        List<Item> items = itemRepository.findByOwnerId(userId);
-        List<ItemDto> result = new ArrayList<>();
+        userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Пользователь с id = " + userId + " не найден"));
 
-        for (Item item : items) {
-            result.add(ItemMapper.toDto(item));
-        }
-        return result;
+        return itemRepository.findByOwnerId(userId)
+                .stream()
+                .map(ItemMapper::toDto)
+                .toList();
     }
 
     @Override
     public ItemDto update(Long userId, Long itemId, ItemDto itemDto) {
         Item item = itemRepository.findById(itemId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Вещь не найдена"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Вещь с id = " + itemId + " не найдена"));
 
         if (!item.getOwner().getId().equals(userId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Вещь не найдена у пользователя");
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Вещь с id = " + itemId
+                            + " не принадлежит пользователю с id = " + userId);
+        }
+
+        if (itemDto.getName() != null && itemDto.getName().isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Название не должно быть пустым");
+        }
+
+        if (itemDto.getDescription() != null && itemDto.getDescription().isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Описание не должно быть пустым");
         }
 
         if (itemDto.getName() != null) {
@@ -71,16 +89,20 @@ public class ItemServiceImpl implements ItemService {
         if (itemDto.getAvailable() != null) {
             item.setAvailable(itemDto.getAvailable());
         }
+
         return ItemMapper.toDto(item);
     }
 
     @Override
     public List<ItemDto> search(String text) {
-        List<Item> searchItem = itemRepository.search(text);
-        List<ItemDto> result = new ArrayList<>();
-        for (Item item : searchItem) {
-            result.add(ItemMapper.toDto(item));
+
+        if (text == null || text.isBlank()) {
+            return List.of();
         }
-        return result;
+
+        return itemRepository.search(text)
+                .stream()
+                .map(ItemMapper::toDto)
+                .toList();
     }
 }

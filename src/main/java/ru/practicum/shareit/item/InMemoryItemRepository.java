@@ -38,30 +38,13 @@ public class InMemoryItemRepository implements ItemRepository {
 
     @Override
     public List<Item> search(String text) {
-        List<Item> result = new ArrayList<>();
-
-        if (text == null || text.isBlank()) {
-            return result;
-        }
-
         String searchText = text.toLowerCase(Locale.ROOT);
 
-        for (Item item : items.values()) {
-            if (Boolean.TRUE.equals(item.getAvailable())) {
-                boolean nameMatches = item.getName()
-                        .toLowerCase(Locale.ROOT)
-                        .contains(searchText);
-
-                boolean descriptionMatches = item.getDescription()
-                        .toLowerCase(Locale.ROOT)
-                        .contains(searchText);
-
-                if (nameMatches || descriptionMatches) {
-                    result.add(item);
-                }
-            }
-        }
-
-        return result;
+        return items.values().stream()
+                .filter(item -> Boolean.TRUE.equals(item.getAvailable()))
+                .filter(item ->
+                        item.getName().toLowerCase(Locale.ROOT).contains(searchText)
+                                || item.getDescription().toLowerCase(Locale.ROOT).contains(searchText))
+                .toList();
     }
 }

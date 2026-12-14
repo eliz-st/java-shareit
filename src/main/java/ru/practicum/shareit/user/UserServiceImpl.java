@@ -30,7 +30,8 @@ public class UserServiceImpl implements UserService {
     @Override
     public UserDto getById(Long id) {
         User user = userRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Пользователь не найден"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Пользователь с id = " + id + " не найден"));
         return UserMapper.toDto(user);
     }
 
@@ -47,11 +48,24 @@ public class UserServiceImpl implements UserService {
     @Override
     public UserDto update(Long userId, UserDto userDto) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Пользователь не найден"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Пользователь с id = " + userId + " не найден"));
+
+        if (userDto.getName() != null && userDto.getName().isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Имя не должно быть пустым");
+        }
+
+        if (userDto.getEmail() != null
+                && (userDto.getEmail().isBlank()
+                || !userDto.getEmail().contains("@"))) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Некорректный email");
+        }
 
         if (userDto.getEmail() != null
                 && !userDto.getEmail().equals(user.getEmail())) {
-
             if (userRepository.existsByEmail(userDto.getEmail())) {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT, "Email уже существует");
@@ -65,6 +79,7 @@ public class UserServiceImpl implements UserService {
         if (userDto.getEmail() != null) {
             user.setEmail(userDto.getEmail());
         }
+
         return UserMapper.toDto(user);
     }
 
