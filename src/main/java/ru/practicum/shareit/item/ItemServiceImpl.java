@@ -2,26 +2,43 @@ package ru.practicum.shareit.item;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import ru.practicum.shareit.booking.Booking;
+import ru.practicum.shareit.booking.BookingMapper;
+import ru.practicum.shareit.booking.BookingRepository;
+import ru.practicum.shareit.booking.BookingStatus;
+import ru.practicum.shareit.item.dto.CommentDto;
+import ru.practicum.shareit.item.dto.CommentResponseDto;
 import ru.practicum.shareit.item.dto.ItemDto;
+import ru.practicum.shareit.item.dto.ItemResponseDto;
 import ru.practicum.shareit.item.model.Item;
 import ru.practicum.shareit.user.User;
 import ru.practicum.shareit.user.UserRepository;
 
+import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 
 @Service
+@Transactional(readOnly = true)
 public class ItemServiceImpl implements ItemService {
 
     private final ItemRepository itemRepository;
     private final UserRepository userRepository;
+    private final BookingRepository bookingRepository;
+    private final CommentRepository commentRepository;
 
-    public ItemServiceImpl(ItemRepository itemRepository, UserRepository userRepository) {
+    public ItemServiceImpl(ItemRepository itemRepository, UserRepository userRepository,
+                           BookingRepository bookingRepository, CommentRepository commentRepository) {
         this.itemRepository = itemRepository;
         this.userRepository = userRepository;
+        this.bookingRepository = bookingRepository;
+        this.commentRepository = commentRepository;
     }
 
     @Override
+    @Transactional
     public ItemDto create(Long userId, ItemDto itemDto) {
         User owner = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -34,15 +51,23 @@ public class ItemServiceImpl implements ItemService {
     }
 
     @Override
-    public ItemDto getById(Long itemId) {
+    public ItemResponseDto getById(Long userId, Long itemId) {
         Item item = itemRepository.findById(itemId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
                         "Вещь с id = " + itemId + " не найдена"));
-        return ItemMapper.toDto(item);
+
+        if (item.getOwner().getId().equals(userId)) {
+            return toResponseDto(item);
+        }
+
+        ItemResponseDto dto = ItemMapper.toResponseDto(item);
+        dto.setComments(getComments(itemId));
+        return dto;
     }
 
     @Override
-    public List<ItemDto> getByOwnerId(Long userId) {
+    public List<ItemResponseDto> getByOwnerId(Long userId) {
         userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
@@ -50,11 +75,12 @@ public class ItemServiceImpl implements ItemService {
 
         return itemRepository.findByOwnerId(userId)
                 .stream()
-                .map(ItemMapper::toDto)
+                .map(this::toResponseDto)
                 .toList();
     }
 
     @Override
+    @Transactional
     public ItemDto update(Long userId, Long itemId, ItemDto itemDto) {
         Item item = itemRepository.findById(itemId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -103,6 +129,73 @@ public class ItemServiceImpl implements ItemService {
         return itemRepository.search(text)
                 .stream()
                 .map(ItemMapper::toDto)
+                .toList();
+    }
+
+    private ItemResponseDto toResponseDto(Item item) {
+        ItemResponseDto dto = ItemMapper.toResponseDto(item);
+
+        List<Booking> bookings =
+                bookingRepository.findByItemIdAndStatusOrderByStartDesc(
+                        item.getId(), BookingStatus.APPROVED);
+
+        LocalDateTime now = LocalDateTime.now();
+
+        bookings.stream()
+                .filter(booking -> !booking.getStart().isAfter(now))
+                .findFirst()
+                .ifPresent(booking ->
+                        dto.setLastBooking(BookingMapper.toShortDto(booking)));
+
+        bookings.stream()
+                .filter(booking -> booking.getStart().isAfter(now))
+                .min(Comparator.comparing(Booking::getStart))
+                .ifPresent(booking ->
+                        dto.setNextBooking(BookingMapper.toShortDto(booking)));
+
+        dto.setComments(getComments(item.getId()));
+
+        return dto;
+    }
+
+    @Override
+    @Transactional
+    public CommentResponseDto addComment(
+            Long userId, Long itemId, CommentDto commentDto) {
+        User author = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Пользователь с id = " + userId + " не найден"));
+
+        Item item = itemRepository.findById(itemId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Вещь с id = " + itemId + " не найдена"));
+
+        boolean hasCompletedBooking =
+                bookingRepository.existsByItemIdAndBookerIdAndStatusAndEndBefore(
+                        itemId, userId, BookingStatus.APPROVED, LocalDateTime.now());
+
+        if (!hasCompletedBooking) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Отзыв можно оставить только после завершённой аренды");
+        }
+
+        Comment comment = new Comment();
+        comment.setText(commentDto.getText());
+        comment.setItem(item);
+        comment.setAuthor(author);
+        comment.setCreated(LocalDateTime.now());
+
+        Comment savedComment = commentRepository.save(comment);
+        return CommentMapper.toDto(savedComment);
+    }
+
+    private List<CommentResponseDto> getComments(Long itemId) {
+        return commentRepository.findByItemIdOrderByCreatedDesc(itemId)
+                .stream()
+                .map(CommentMapper::toDto)
                 .toList();
     }
 }

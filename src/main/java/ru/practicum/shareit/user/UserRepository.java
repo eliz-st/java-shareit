@@ -1,18 +1,8 @@
 package ru.practicum.shareit.user;
 
-import java.util.List;
-import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface UserRepository {
-
-    User save(User user);
-
-    Optional<User> findById(Long id);
-
-    List<User> findAll();
+public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmail(String email);
-
-    void deleteById(Long id);
-
 }
