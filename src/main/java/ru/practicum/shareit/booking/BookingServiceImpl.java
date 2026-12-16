@@ -47,23 +47,12 @@ public class BookingServiceImpl implements BookingService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Нельзя бронировать собственную вещь");
         }
 
-        LocalDateTime now = LocalDateTime.now();
-
-        if (!bookingDto.getStart().isAfter(now)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Начало бронирования должно быть в будущем");
-        }
-
         if (!bookingDto.getEnd().isAfter(bookingDto.getStart())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Окончание бронирования должно быть позже начала");
         }
 
-        Booking booking = new Booking();
-        booking.setItem(item);
-        booking.setBooker(booker);
-        booking.setStart(bookingDto.getStart());
-        booking.setEnd(bookingDto.getEnd());
-        booking.setStatus(BookingStatus.WAITING);
+        Booking booking = BookingMapper.toModel(bookingDto, item, booker);
         Booking savedBooking = bookingRepository.save(booking);
 
         return BookingMapper.toDto(savedBooking);
@@ -118,26 +107,22 @@ public class BookingServiceImpl implements BookingService {
     @Override
     public List<BookingResponseDto> getByBookerId(Long userId, BookingState state) {
         userRepository.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Пользователь с id = " + userId
-                + " не найден"));
-
-        List<Booking> bookings =
-                bookingRepository.findByBookerIdOrderByStartDesc(userId);
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Пользователь с id = " + userId + " не найден"));
 
         LocalDateTime now = LocalDateTime.now();
 
+        List<Booking> bookings = switch (state) {
+            case ALL -> bookingRepository.findByBookerIdOrderByStartDesc(userId);
+            case CURRENT -> bookingRepository.findCurrentByBookerId(userId, now);
+            case PAST -> bookingRepository.findByBookerIdAndEndBeforeOrderByStartDesc(userId, now);
+            case FUTURE -> bookingRepository.findByBookerIdAndStartAfterOrderByStartDesc(userId, now);
+            case WAITING -> bookingRepository.findByBookerIdAndStatusOrderByStartDesc(userId, BookingStatus.WAITING);
+            case REJECTED -> bookingRepository.findByBookerIdAndStatusOrderByStartDesc(userId, BookingStatus.REJECTED);
+        };
+
         return bookings.stream()
-                .filter(booking -> state == BookingState.ALL || (state == BookingState.WAITING
-                        && booking.getStatus() == BookingStatus.WAITING)
-                        || (state == BookingState.REJECTED
-                        && booking.getStatus() == BookingStatus.REJECTED)
-                        || (state == BookingState.FUTURE
-                        && booking.getStart().isAfter(now))
-                        || (state == BookingState.PAST
-                        && booking.getEnd().isBefore(now))
-                        || (state == BookingState.CURRENT
-                        && !booking.getStart().isAfter(now)
-                        && !booking.getEnd().isBefore(now)))
                 .map(BookingMapper::toDto)
                 .toList();
     }
@@ -145,26 +130,26 @@ public class BookingServiceImpl implements BookingService {
     @Override
     public List<BookingResponseDto> getByOwnerId(Long userId, BookingState state) {
         userRepository.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Пользователь с id = " + userId
-                        + " не найден"));
-
-        List<Booking> bookings =
-                bookingRepository.findByItemOwnerIdOrderByStartDesc(userId);
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Пользователь с id = " + userId + " не найден"));
 
         LocalDateTime now = LocalDateTime.now();
 
+        List<Booking> bookings = switch (state) {
+            case ALL -> bookingRepository.findByItemOwnerIdOrderByStartDesc(userId);
+            case CURRENT -> bookingRepository.findCurrentByOwnerId(userId, now);
+            case PAST -> bookingRepository.findByItemOwnerIdAndEndBeforeOrderByStartDesc(
+                    userId, now);
+            case FUTURE -> bookingRepository.findByItemOwnerIdAndStartAfterOrderByStartDesc(
+                    userId, now);
+            case WAITING -> bookingRepository.findByItemOwnerIdAndStatusOrderByStartDesc(
+                    userId, BookingStatus.WAITING);
+            case REJECTED -> bookingRepository.findByItemOwnerIdAndStatusOrderByStartDesc(
+                    userId, BookingStatus.REJECTED);
+        };
+
         return bookings.stream()
-                .filter(booking -> state == BookingState.ALL || (state == BookingState.WAITING
-                        && booking.getStatus() == BookingStatus.WAITING)
-                        || (state == BookingState.REJECTED
-                        && booking.getStatus() == BookingStatus.REJECTED)
-                        || (state == BookingState.FUTURE
-                        && booking.getStart().isAfter(now))
-                        || (state == BookingState.PAST
-                        && booking.getEnd().isBefore(now))
-                        || (state == BookingState.CURRENT
-                        && !booking.getStart().isAfter(now)
-                        && !booking.getEnd().isBefore(now)))
                 .map(BookingMapper::toDto)
                 .toList();
     }

@@ -19,6 +19,8 @@ import ru.practicum.shareit.user.UserRepository;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true)
@@ -73,10 +75,63 @@ public class ItemServiceImpl implements ItemService {
                         HttpStatus.NOT_FOUND,
                         "Пользователь с id = " + userId + " не найден"));
 
-        return itemRepository.findByOwnerId(userId)
-                .stream()
-                .map(this::toResponseDto)
+        List<Item> items = itemRepository.findByOwnerId(userId);
+
+        List<Long> itemIds = items.stream()
+                .map(Item::getId)
                 .toList();
+
+        List<Booking> bookings =
+                bookingRepository.findByItemIdInAndStatusOrderByStartDesc(
+                        itemIds, BookingStatus.APPROVED);
+
+        List<Comment> comments =
+                commentRepository.findByItemIdInOrderByCreatedDesc(itemIds);
+
+        Map<Long, List<Booking>> bookingsByItemId = bookings.stream()
+                .collect(Collectors.groupingBy(
+                        booking -> booking.getItem().getId()));
+
+        Map<Long, List<Comment>> commentsByItemId = comments.stream()
+                .collect(Collectors.groupingBy(
+                        comment -> comment.getItem().getId()));
+
+        LocalDateTime now = LocalDateTime.now();
+
+        return items.stream()
+                .map(item -> toResponseDto(
+                        item,
+                        bookingsByItemId.getOrDefault(item.getId(), List.of()),
+                        commentsByItemId.getOrDefault(item.getId(), List.of()),
+                        now))
+                .toList();
+    }
+
+    private ItemResponseDto toResponseDto(
+            Item item,
+            List<Booking> bookings,
+            List<Comment> comments,
+            LocalDateTime now) {
+
+        ItemResponseDto dto = ItemMapper.toResponseDto(item);
+
+        bookings.stream()
+                .filter(booking -> !booking.getStart().isAfter(now))
+                .findFirst()
+                .ifPresent(booking ->
+                        dto.setLastBooking(BookingMapper.toShortDto(booking)));
+
+        bookings.stream()
+                .filter(booking -> booking.getStart().isAfter(now))
+                .min(Comparator.comparing(Booking::getStart))
+                .ifPresent(booking ->
+                        dto.setNextBooking(BookingMapper.toShortDto(booking)));
+
+        dto.setComments(comments.stream()
+                .map(CommentMapper::toDto)
+                .toList());
+
+        return dto;
     }
 
     @Override
@@ -182,11 +237,7 @@ public class ItemServiceImpl implements ItemService {
                     "Отзыв можно оставить только после завершённой аренды");
         }
 
-        Comment comment = new Comment();
-        comment.setText(commentDto.getText());
-        comment.setItem(item);
-        comment.setAuthor(author);
-        comment.setCreated(LocalDateTime.now());
+        Comment comment = CommentMapper.toModel(commentDto, item, author);
 
         Comment savedComment = commentRepository.save(comment);
         return CommentMapper.toDto(savedComment);

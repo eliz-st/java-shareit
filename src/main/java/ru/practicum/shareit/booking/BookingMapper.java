@@ -1,7 +1,10 @@
 package ru.practicum.shareit.booking;
 
+import ru.practicum.shareit.booking.dto.BookingDto;
 import ru.practicum.shareit.booking.dto.BookingShortDto;
 import ru.practicum.shareit.item.ItemMapper;
+import ru.practicum.shareit.item.model.Item;
+import ru.practicum.shareit.user.User;
 import ru.practicum.shareit.user.UserMapper;
 
 public class BookingMapper {
@@ -22,5 +25,15 @@ public class BookingMapper {
         dto.setId(booking.getId());
         dto.setBookerId(booking.getBooker().getId());
         return dto;
+    }
+
+    public static Booking toModel(BookingDto dto, Item item, User booker) {
+        Booking booking = new Booking();
+        booking.setItem(item);
+        booking.setBooker(booker);
+        booking.setStart(dto.getStart());
+        booking.setEnd(dto.getEnd());
+        booking.setStatus(BookingStatus.WAITING);
+        return booking;
     }
 }
