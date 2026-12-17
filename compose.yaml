@@ -1,0 +1,14 @@
+services:
+  db:
+    image: postgres:16.1
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_DB: shareit
+      POSTGRES_USER: dbuser
+      POSTGRES_PASSWORD: "12345"
+    volumes:
+      - shareit-db-data:/var/lib/postgresql/data
+
+volumes:
+  shareit-db-data:
