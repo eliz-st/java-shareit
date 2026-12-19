@@ -17,4 +17,8 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
                 or lower(i.description) like lower(concat('%', ?1, '%')))
             """)
     List<Item> search(String text);
+
+    List<Item> findByRequestId(Long requestId);
+
+    List<Item> findByRequestIdIn(List<Long> requestsIds);
 }

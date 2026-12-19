@@ -22,4 +22,6 @@ public class ItemDto {
 
     @NotNull(message = "Нужно указать доступность вещи")
     private Boolean available;
+
+    private Long requestId;
 }
